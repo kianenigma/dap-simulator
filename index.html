@@ -353,6 +353,9 @@ const PARAMS = [
   { key: 'years',            label: 'Simulation Years',           type: 'int',   default: 10,            min: 1, max: MAX_YEARS },
   { key: 'pct_val',          label: '% Issuance → Validators',    type: 'float', default: 5,             min: 0, max: 100, step: 0.5 },
   { key: 'pct_nom',          label: '% Issuance → Nominators',    type: 'float', default: 35,            min: 0, max: 100, step: 0.5 },
+  { key: 'pct_people',       label: '% Issuance → People',        type: 'float', default: 10,            min: 0, max: 100, step: 0.5 },
+  { key: 'people_count',     label: 'People Count',               type: 'int',   default: 5000,          min: 1, max: 10000000 },
+  { key: 'people_usd_ratio', label: 'People USD Ratio (0–1)',     type: 'float', default: 0.5,           min: 0, max: 1, step: 0.1 },
   { key: 'validators',       label: 'Validator Count',            type: 'int',   default: 300,           min: 1, max: 10000 },
   { key: 'nominators',       label: 'Nominator Count',            type: 'int',   default: 22000,         min: 1, max: 1000000 },
   { key: 'dot_price',        label: 'DOT Price (USD)',            type: 'float', default: 1.50,          min: 0.01, max: 10000, step: 0.01 },
@@ -399,13 +402,22 @@ const COLUMNS = [
   { group: 'Per Nominator',     header: 'DOT / Year',     key: 'per_nom_dot_yr',  tooltip: 'DOT reward per nominator per year',                         cls: 'dot' },
   { group: 'Per Nominator',     header: 'DOT / Month',    key: 'per_nom_dot_mo',  tooltip: 'DOT reward per nominator per month',                        cls: 'dot' },
   { group: 'Per Nominator',     header: 'APR',            key: 'nom_apy',         tooltip: 'Nominator APR = (DOT reward / avg stake) * 100',            cls: 'pct' },
+  // Group: People Budget
+  { group: 'People Budget',     header: 'DOT / Year',     key: 'ppl_budget_dot',  tooltip: 'Total annual DOT paid to people (direct DOT portion)',       cls: 'dot' },
+  { group: 'People Budget',     header: 'Stable / Year',  key: 'ppl_stable_usd',  tooltip: 'Total annual stablecoin budget for people',                  cls: 'usd' },
+  // Group: Per Person
+  { group: 'Per Person',        header: 'DOT / Year',     key: 'per_ppl_dot_yr',  tooltip: 'DOT reward per person per year',                             cls: 'dot' },
+  { group: 'Per Person',        header: 'DOT / Month',    key: 'per_ppl_dot_mo',  tooltip: 'DOT reward per person per month',                            cls: 'dot' },
+  { group: 'Per Person',        header: 'Stable / Year',  key: 'ppl_usd_yr',      tooltip: 'Stablecoin payout per person per year',                      cls: 'usd' },
+  { group: 'Per Person',        header: 'Stable / Month', key: 'ppl_usd_mo',      tooltip: 'Stablecoin payout per person per month',                     cls: 'usd' },
   // Group: DAP Pool
   { group: 'DAP Pool',          header: 'Total Supply',   key: 'total_supply',    tooltip: 'Total DOT supply at end of year',                           cls: 'neutral' },
   { group: 'DAP Pool',          header: 'Inflow',         key: 'dap_inflow',      tooltip: 'DOT flowing into DAP this year (= total annual issuance)',  cls: 'dap-in' },
   { group: 'DAP Pool',          header: 'Out Security',   key: 'out_security',    tooltip: 'DOT flowing out for security (validators + nominators)',     cls: 'dap-out-dot' },
-  { group: 'DAP Pool',          header: 'Out Stable $',   key: 'out_stable_usd',  tooltip: 'USD value of stable payouts needed this year',              cls: 'dap-out-usd' },
-  { group: 'DAP Pool',          header: 'Out Stable DOT', key: 'out_stable_dot',  tooltip: 'DOT used to fund stable payouts (sold or locked)',          cls: 'dap-out-dot' },
-  { group: 'DAP Pool',          header: 'Net Change',     key: 'dap_net',         tooltip: 'DAP net change this year = inflow - security outflow - stable outflow', cls: 'dap_net' },
+  { group: 'DAP Pool',          header: 'Out People',     key: 'out_people',      tooltip: 'DOT flowing out for people (direct DOT portion)',            cls: 'dap-out-dot' },
+  { group: 'DAP Pool',          header: 'Out Stable $',   key: 'out_stable_usd',  tooltip: 'USD value of all stable payouts (validators + people)',      cls: 'dap-out-usd' },
+  { group: 'DAP Pool',          header: 'Out Stable DOT', key: 'out_stable_dot',  tooltip: 'DOT used to fund all stable payouts (sold or locked)',      cls: 'dap-out-dot' },
+  { group: 'DAP Pool',          header: 'Net Change',     key: 'dap_net',         tooltip: 'DAP net change = inflow - security - people - stable outflows', cls: 'dap_net' },
   { group: 'DAP Pool',          header: 'Balance',        key: 'dap_balance',     tooltip: 'Cumulative DAP DOT balance',                                cls: 'dap-bal' },
 ];
 
@@ -486,9 +498,7 @@ function switchTab(id) {
 function addTab(clone) {
   saveCurrentTabConfig();
   tabIdCounter++;
-  const config = clone
-    ? Object.assign({}, tabs.find(t => t.id === activeTabId).config)
-    : getDefaultConfig();
+  const config = Object.assign({}, tabs.find(t => t.id === activeTabId).config);
   const tab = { id: tabIdCounter, name: 'Scenario ' + tabIdCounter, config };
   tabs.push(tab);
   activeTabId = tab.id;
@@ -716,6 +726,9 @@ function simulate(cfg) {
   const valStableMo = cfg.val_stable_monthly;
   const stableMode = cfg.stable_mode;
   const overcollat = cfg.overcollat_ratio;
+  const pp = cfg.pct_people;
+  const npeople = cfg.people_count;
+  const peopleRatio = cfg.people_usd_ratio;
 
   const stableAnnualUsd = valStableMo * 12 * nval;
   let dapDot = cfg.init_dap_dot;
@@ -729,10 +742,17 @@ function simulate(cfg) {
     const valBudgetDot = ann * pv / 100;
     const nomBudgetDot = ann * pn / 100;
 
+    // People budget
+    const peopleTotalDot = ann * pp / 100;
+    const peopleDotPaid = peopleTotalDot * (1 - peopleRatio);
+    const peopleStableUsd = peopleTotalDot * peopleRatio * price;
+
     const dapInflow = ann;
     const outDotSecurity = valBudgetDot + nomBudgetDot;
+    const outDotPeople = peopleDotPaid;
 
-    const stableNeed = stableAnnualUsd;
+    // Combined stable need (validators + people)
+    const stableNeed = stableAnnualUsd + peopleStableUsd;
     const fromStable = Math.min(dapStable, stableNeed);
     dapStable -= fromStable;
     const remainingUsd = stableNeed - fromStable;
@@ -744,7 +764,7 @@ function simulate(cfg) {
         : remainingUsd / price;
     }
 
-    const dapNet = dapInflow - outDotSecurity - outDotStable;
+    const dapNet = dapInflow - outDotSecurity - outDotPeople - outDotStable;
     dapDot += dapNet;
     totalSupply += ann;
     const totalStaked = totalSupply * stakingRate / 100;
@@ -759,6 +779,12 @@ function simulate(cfg) {
     const perNomDotYr = nnom ? nomBudgetDot / nnom : 0;
     const perNomDotMo = perNomDotYr / 12;
     const nomApy = avgNomStake > 0 ? (perNomDotYr / avgNomStake * 100) : 0;
+
+    // Per person
+    const perPplDotYr = npeople ? peopleDotPaid / npeople : 0;
+    const perPplDotMo = perPplDotYr / 12;
+    const perPplUsdYr = npeople ? peopleStableUsd / npeople : 0;
+    const perPplUsdMo = perPplUsdYr / 12;
 
     rows.push({
       yr, cal,
@@ -775,9 +801,16 @@ function simulate(cfg) {
       per_nom_dot_yr: fmtD(perNomDotYr),
       per_nom_dot_mo: fmtD(perNomDotMo),
       nom_apy: fmtPct(nomApy),
+      ppl_budget_dot: fmtM(peopleDotPaid),
+      ppl_stable_usd: fmtUsdM(peopleStableUsd),
+      per_ppl_dot_yr: fmtD(perPplDotYr),
+      per_ppl_dot_mo: fmtD(perPplDotMo),
+      ppl_usd_yr: fmtUsd(perPplUsdYr),
+      ppl_usd_mo: fmtUsd(perPplUsdMo),
       total_supply: fmtB(totalSupply),
       dap_inflow: fmtM(dapInflow),
       out_security: fmtM(outDotSecurity),
+      out_people: fmtM(outDotPeople),
       out_stable_usd: fmtUsdM(stableNeed),
       out_stable_dot: fmtM(outDotStable),
       dap_balance: fmtM(dapDot),
@@ -791,19 +824,20 @@ function render() {
   const cfg = getConfig();
 
   // Validation
-  if (cfg.pct_val + cfg.pct_nom > 100) {
+  if (cfg.pct_val + cfg.pct_nom + cfg.pct_people > 100) {
     document.getElementById('summary').innerHTML =
-      '<span style="color:#ef4444;font-weight:600;">val% + nom% exceeds 100%. Adjust the budget splits.</span>';
+      '<span style="color:#ef4444;font-weight:600;">val% + nom% + people% exceeds 100%. Adjust the budget splits.</span>';
     document.getElementById('tbody').innerHTML = '';
     return;
   }
 
   // Summary
-  const dapPct = (100 - cfg.pct_val - cfg.pct_nom).toFixed(1);
+  const dapPct = (100 - cfg.pct_val - cfg.pct_nom - cfg.pct_people).toFixed(1);
   document.getElementById('summary').innerHTML = `
-    <span>Budget: <strong class="val">${cfg.pct_val}%</strong> validators, <strong class="val">${cfg.pct_nom}%</strong> nominators, <strong class="val">${dapPct}%</strong> DAP buffer</span>
+    <span>Budget: <strong class="val">${cfg.pct_val}%</strong> validators, <strong class="val">${cfg.pct_nom}%</strong> nominators, <strong class="val">${cfg.pct_people}%</strong> people, <strong class="val">${dapPct}%</strong> DAP buffer</span>
     <span>Validators: <strong>${cfg.validators}</strong></span>
     <span>Nominators: <strong>${cfg.nominators.toLocaleString()}</strong></span>
+    <span>People: <strong>${cfg.people_count.toLocaleString()}</strong> (${(cfg.people_usd_ratio * 100).toFixed(0)}% USD)</span>
     <span>DOT: <strong>$${cfg.dot_price.toFixed(2)}</strong></span>
     <span>Staking: <strong>${cfg.staking_rate}%</strong></span>
     <span>Stable mode: <strong>${cfg.stable_mode}</strong>${cfg.stable_mode === 'mint' ? ' (' + cfg.overcollat_ratio + 'x)' : ''}</span>
